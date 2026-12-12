@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Papyrus Transfer · PHercParis4</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:1080px;padding:clamp(15px,4vw,48px);font:16px/1.48 system-ui,sans-serif;color:#192926;background:#f7f5ef}
+header,nav,.line{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center}
+header{padding-bottom:14px;border-bottom:1px solid #b7b9af;font:600 13px ui-monospace,monospace;text-transform:uppercase;letter-spacing:.08em;color:#34584d}
+h1{font:normal clamp(32px,5vw,54px)/1.12 Georgia,serif;letter-spacing:-.03em;margin:24px 0 8px}
+p{margin:0 0 20px;max-width:80ch}
+nav{margin:22px 0 10px}
+button,select{font:inherit;background:transparent;color:inherit;min-height:38px;padding:7px 14px;border:1px solid #a6afa7;border-radius:5px;cursor:pointer}
+button[aria-pressed=true]{background:#154c42;color:white;border-color:#154c42}
+button:hover,select:hover{outline:2px solid #548476;outline-offset:1px}
+canvas{display:block;width:100%;aspect-ratio:960/390;background:#171719;cursor:crosshair}
+.line{padding:12px 0;font:14px ui-monospace,monospace}
+#read{min-height:2.25em;font-size:15px;color:#244b43}
+footer{margin:18px 0;padding:16px 0;border-top:1px solid #b7b9af;color:#414d47;font-size:13px}
+a{color:#155545}strong{color:#174a41}
+</style>
+<header><span>Papyrus Transfer</span><span>PHercParis4 &nbsp; / &nbsp; W038–045</span></header>
+<main>
+<h1>Where the ink maps overlap</h1>
+<p>Compare the June prediction with a layer sampled from July. Teal marks pixels that come from July. Gaps without enough support stay blank.</p>
+<nav>
+<label>Window &nbsp;<select id="pick" aria-label="Select window"></select></label>
+<div role="group" aria-label="Display mode">
+<button data-mode="before">June</button>
+<button data-mode="after">Composite</button>
+<button data-mode="mask" aria-pressed="true">Provenance</button>
+</div>
+</nav>
+<canvas id="board" width="960" height="390" aria-label="Cropped ink prediction"></canvas>
+<div class="line"><span id="locationText"></span><span id="coverage"></span></div>
+<div id="read">Point to a pixel to check where it came from. Coordinates use x, y from the top left.</div>
+<p><strong>Reading the evidence</strong> &nbsp;Both layers are predictions from the same CT scan. A copied value carries no independent evidence of a letter. Keep the mask alongside the composite.</p>
+</main>
+<footer>Windows cropped from the June 23 and July 1, 2026 ink previews. July samples are mapped onto the June grid, with a toggle for the source mask. Data from G. Angelotti et al., <a href="https://scrollprize.org/data">Vesuvius Challenge – CT Scans of Herculaneum Papyri</a>, under <a href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a>.</footer>
+<script>
+const windows=DATA_HERE;
+const byId=id=>document.getElementById(id);
+const pick=byId('pick'), board=byId('board'), ctx=board.getContext('2d');
+let mode='mask',ticket=0,current,lookup;
+windows.forEach((w,i)=>pick.add(new Option(String(i+1).padStart(2,'0')+'   ·   '+w.x+', '+w.y,i)));
+function image(src){const img=new Image();img.src=src;return img.decode().then(()=>img)}
+async function paint(){
+ const run=++ticket, w=windows[Number(pick.value)];
+ const [img,mask]=await Promise.all([image(mode==='before'?w.before:w.after),image(w.mask)]);
+ if(run!==ticket)return;
+ current=w;
+ lookup=new Map(w.ix.map((idx,i)=>[idx,w.donor[i]]));
+ ctx.drawImage(img,0,0);
+ if(mode==='mask'){
+  const pixels=ctx.getImageData(0,0,960,390);const data=pixels.data;
+  ctx.drawImage(mask,0,0);
+  const m=ctx.getImageData(0,0,960,390).data;
+  for(let i=0;i<data.length;i+=4)if(m[i]){
+   data[i]*=.62;data[i+1]=data[i+1]*.62+92;data[i+2]=data[i+2]*.62+77;
+  }
+  ctx.putImageData(pixels,0,0);
+ }
+ byId('locationText').textContent='June origin  ('+w.x+', '+w.y+')';
+ byId('coverage').textContent=w.ix.length.toLocaleString('en')+' donor pixels in this window';
+ byId('read').textContent='Point to a pixel to check where it came from. Coordinates use x, y from the top left.';
+ for(const button of document.querySelectorAll('button'))button.setAttribute('aria-pressed',String(button.dataset.mode===mode));
+}
+for(const btn of document.querySelectorAll('button'))btn.onclick=()=>{mode=btn.dataset.mode;paint()};
+pick.onchange=paint;
+board.onpointermove=e=>{
+ if(!current)return;
+ const r=board.getBoundingClientRect();
+ const x=Math.floor(960*(e.clientX-r.left)/r.width),y=Math.floor(390*(e.clientY-r.top)/r.height);
+ const p=lookup.get(y*960+x);
+ byId('read').textContent='June ('+(current.x+x)+', '+(current.y+y)+')  '+(p===undefined?'·  original pixel':' ←  July ('+(p%22990)+', '+Math.floor(p/22990)+') in composite');
+};
+paint();
+</script>
+</html>
